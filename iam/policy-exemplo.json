@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LerObjetosDoBucket",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:HeadObject"],
+      "Resource": "arn:aws:s3:::SEU-BUCKET-UPLOADS/*"
+    },
+    {
+      "Sid": "GravarNoDynamoDB",
+      "Effect": "Allow",
+      "Action": ["dynamodb:PutItem", "dynamodb:GetItem"],
+      "Resource": "arn:aws:dynamodb:sa-east-1:CONTA_ID:table/ArquivosProcessados"
+    },
+    {
+      "Sid": "LogsCloudWatch",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:sa-east-1:CONTA_ID:*"
+    }
+  ]
+}

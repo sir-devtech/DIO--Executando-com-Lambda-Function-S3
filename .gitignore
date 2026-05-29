@@ -1,0 +1,21 @@
+# LocalStack
+localstack/volume/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# AWS / secrets
+.env
+*.pem
+credentials
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
