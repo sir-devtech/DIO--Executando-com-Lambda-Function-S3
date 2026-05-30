@@ -12,6 +12,16 @@ Este repositório consolida minha experiência prática com **automação de tar
 
 O fluxo central do laboratório é: um arquivo enviado ao S3 dispara automaticamente uma função Lambda, que processa o conteúdo e registra metadados no DynamoDB — sem intervenção manual.
 
+### Recursos provisionados (AWS)
+
+| Recurso | Nome | Região |
+|---------|------|--------|
+| S3 Bucket | `dio-lambda-uploads-moises` | `us-east-1` |
+| Lambda | `processador-s3-upload` | `us-east-1` |
+| DynamoDB | `ArquivosProcessados` (PK: `file_id`) | `us-east-1` |
+| IAM Role | `processador-s3-upload-role-ys6vozoo` | global |
+| Política inline | `S3DynamoDBAccess` | — |
+
 ---
 
 ## Objetivos de Aprendizagem
@@ -116,10 +126,10 @@ DIO--Executando-com-Lambda-Function-S3/
 ### 1. Criar o bucket S3
 
 ```bash
-aws s3 mb s3://meu-bucket-uploads --region sa-east-1
+aws s3 mb s3://dio-lambda-uploads-moises --region us-east-1
 ```
 
-No console: **S3 → Create bucket →** nome único, região `sa-east-1`.
+No console: **S3 → Criar bucket →** nome único, região `us-east-1`, bloqueio de acesso público ativado.
 
 ### 2. Criar tabela DynamoDB
 
@@ -129,48 +139,45 @@ aws dynamodb create-table \
   --attribute-definitions AttributeName=file_id,AttributeType=S \
   --key-schema AttributeName=file_id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST \
-  --region sa-east-1
+  --region us-east-1
 ```
 
 ### 3. Criar função Lambda
 
 - Runtime: **Python 3.12**
 - Código: ver [`lambda/handler.py`](lambda/handler.py)
-- Variáveis de ambiente sugeridas:
+- Variáveis de ambiente:
 
-| Variável | Exemplo |
-|----------|---------|
+| Variável | Valor |
+|----------|--------|
 | `TABLE_NAME` | `ArquivosProcessados` |
-| `AWS_REGION` | `sa-east-1` |
 
 ### 4. Configurar trigger S3 na Lambda
 
-**Lambda → Configuration → Triggers → Add trigger:**
+**Lambda → Configuração → Gatilhos → Adicionar gatilho:**
 
-- Source: **S3**
-- Bucket: `meu-bucket-uploads`
-- Event type: **All object create events** (ou `PUT`)
-- Prefix (opcional): `uploads/`
-- Suffix (opcional): `.csv`
+- Origem: **S3**
+- Bucket: `dio-lambda-uploads-moises`
+- Evento: **todos os eventos de criação de objetos**
+- Prefixo: `uploads/`
 
 ### 5. Permissões IAM
 
-A role da Lambda precisa de:
+Na **role de execução** da Lambda (`processador-s3-upload-role-ys6vozoo`), criar política inline `S3DynamoDBAccess` com:
 
 - `s3:GetObject` no bucket
 - `dynamodb:PutItem` na tabela
-- `logs:CreateLogGroup`, `logs:CreateLogStream`, `logs:PutLogEvents` (CloudWatch)
 
 Exemplo em [`iam/policy-exemplo.json`](iam/policy-exemplo.json).
+
+> **Nota:** `s3:HeadObject` não é uma ação IAM válida — o `HeadObject` da API é coberto por `s3:GetObject`.
 
 ### 6. Testar o fluxo
 
 ```bash
-# Upload de arquivo de teste
-aws s3 cp arquivo-teste.csv s3://meu-bucket-uploads/uploads/arquivo-teste.csv
+aws s3 cp movimentacoes_estoque.xlsx s3://dio-lambda-uploads-moises/uploads/movimentacoes_estoque.xlsx
 
-# Verificar registro no DynamoDB
-aws dynamodb scan --table-name ArquivosProcessados --region sa-east-1
+aws dynamodb scan --table-name ArquivosProcessados --region us-east-1
 ```
 
 ### 7. Ambiente local com LocalStack
@@ -197,19 +204,63 @@ A função em [`lambda/handler.py`](lambda/handler.py):
 
 ## Evidências do Laboratório
 
-> Adicione suas capturas de tela na pasta [`images/`](images/).  
-> Consulte o guia completo em [`images/README.md`](images/README.md).
+Capturas de tela do fluxo completo executado na AWS (`us-east-1`).
 
-| # | Evidência | Arquivo sugerido |
-|---|-----------|------------------|
-| 1 | Bucket S3 criado | `images/01-bucket-s3.png` |
-| 2 | Função Lambda criada | `images/02-lambda-funcao.png` |
-| 3 | Trigger S3 configurado | `images/03-trigger-s3.png` |
-| 4 | Tabela DynamoDB | `images/04-dynamodb-tabela.png` |
-| 5 | Upload de arquivo no S3 | `images/05-upload-s3.png` |
-| 6 | Execução Lambda (CloudWatch Logs) | `images/06-cloudwatch-logs.png` |
-| 7 | Item registrado no DynamoDB | `images/07-dynamodb-item.png` |
-| 8 | LocalStack rodando (opcional) | `images/08-localstack.png` |
+### Amazon S3
+
+Lista de buckets com `dio-lambda-uploads-moises` criado:
+
+![Bucket S3 na lista de buckets](images/Captura%20de%20tela%202026-05-30%20093049.png)
+
+Upload do arquivo `movimentacoes_estoque.xlsx` na pasta `uploads/`:
+
+![Upload de arquivo no S3](images/Captura%20de%20tela%202026-05-30%20094933.png)
+
+Upload concluído com sucesso:
+
+![Upload bem-sucedido no S3](images/Captura%20de%20tela%202026-05-30%20095312.png)
+
+### AWS Lambda
+
+Função `processador-s3-upload` criada (Python 3.12):
+
+![Lista de funções Lambda](images/Captura%20de%20tela%202026-05-30%20093458.png)
+
+Editor de código da função:
+
+![Código da função Lambda](images/Captura%20de%20tela%202026-05-30%20093528.png)
+
+Variável de ambiente `TABLE_NAME`:
+
+![Variáveis de ambiente da Lambda](images/Captura%20de%20tela%202026-05-30%20093736.png)
+
+Gatilho S3 adicionado com sucesso:
+
+![Gatilho S3 configurado na Lambda](images/Captura%20de%20tela%202026-05-30%20094544.png)
+
+Detalhes do gatilho (`s3:ObjectCreated:*`, prefixo `uploads/`):
+
+![Detalhes do gatilho S3](images/Captura%20de%20tela%202026-05-30%20095410.png)
+
+### IAM
+
+Role de execução da Lambda:
+
+![Role IAM da função Lambda](images/Captura%20de%20tela%202026-05-30%20094116.png)
+
+Política inline `S3DynamoDBAccess` criada:
+
+![Política S3 e DynamoDB anexada à role](images/Captura%20de%20tela%202026-05-30%20094349.png)
+
+### Amazon DynamoDB
+
+Tabela `ArquivosProcessados` ativa:
+
+![Tabela DynamoDB criada](images/Captura%20de%20tela%202026-05-30%20095434.png)
+
+Scan com 2 itens registrados após os uploads (fluxo S3 → Lambda → DynamoDB validado):
+
+![Itens registrados no DynamoDB](images/Captura%20de%20tela%202026-05-30%20095618.png)
 
 ---
 
@@ -221,7 +272,8 @@ Principais aprendizados documentados em [`docs/anotacoes.md`](docs/anotacoes.md)
 - **Idempotência:** o mesmo arquivo pode gerar eventos duplicados — usar `file_id` único (ex.: ETag + key).
 - **IAM least privilege:** conceder apenas as ações necessárias (S3 read + DynamoDB write).
 - **LocalStack:** acelera o ciclo de desenvolvimento antes de deploy na AWS real.
-- **Região:** manter bucket, Lambda e DynamoDB na **mesma região** (`sa-east-1`) para menor latência.
+- **Região:** manter bucket, Lambda e DynamoDB na **mesma região** (`us-east-1` neste lab) para menor latência.
+- **IAM:** políticas na **role de execução**, não em “Adicionar permissões” da Lambda (política de recurso).
 
 ---
 
@@ -230,12 +282,8 @@ Principais aprendizados documentados em [`docs/anotacoes.md`](docs/anotacoes.md)
 - [x] Repositório público no GitHub
 - [x] `README.md` detalhado
 - [x] Arquivos de código e documentação complementar
-- [ ] Capturas de tela em `/images` (preencher após o laboratório na AWS)
+- [x] Capturas de tela em `/images`
 - [ ] Enviar link + descrição no botão **Entregar Projeto** na DIO
-
-**Descrição sugerida para entrega:**
-
-> Repositório documentando automação S3 → Lambda → DynamoDB, com código de exemplo, configuração LocalStack e anotações do módulo de tarefas automatizadas na AWS (DIO).
 
 ---
 
